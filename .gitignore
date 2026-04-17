@@ -1,43 +1,85 @@
 # Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
 
-# dependencies
+# Dependencies
 node_modules/
+yarn.lock
+package-lock.json
 
-# Expo
+# Expo & EAS
 .expo/
+.eas/
 dist/
 web-build/
 expo-env.d.ts
+build/
 
-# Native
+# Native builds (generated)
+/ios/
+/android/
 .kotlin/
+
+# Native certificates & keys
 *.orig.*
 *.jks
 *.p8
 *.p12
 *.key
 *.mobileprovision
+*.pem
+*.p7b
+*.cert
+
+# iOS specific
+*.xcworkspace/
+*.xcodeproj/
+Podfile.lock
+.native/
 
 # Metro
 .metro-health-check*
 
-# debug
+# Debug & logs
 npm-debug.*
 yarn-debug.*
 yarn-error.*
+*.log
+lerna-debug.log*
+yarn-error.log*
 
-# macOS
+# OS-specific
 .DS_Store
-*.pem
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
 
-# local env files
+# IDE & Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.classpath
+
+# Environment files
 .env*.local
+.env
 
-# typescript
+# TypeScript
 *.tsbuildinfo
 
-app-example
+# Testing & Coverage
+coverage/
+.nyc_output/
 
-# generated native folders
-/ios
-/android
+# Cache & Build artifacts
+.cache/
+*.tgz
+.watchmanconfig
+
+# Example projects (for development reference)
+app-example/
+.vscode/
