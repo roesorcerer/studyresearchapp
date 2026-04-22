@@ -19,7 +19,7 @@ import { getLogStats } from '../src/storage/logStore';
 import { getNextEventInfo } from '../src/sensors/calendarSensor';
 import { getCurrentLocation } from '../src/sensors/locationSensor';
 import { getStationaryMinutes } from '../src/sensors/motionSensor';
-import { getCurrentAppId, getAppOpenMinutes } from '../src/sensors/appUsageSensor';
+import { getCurrentAppId, getAppOpenMinutes, setCurrentApp } from '../src/sensors/appUsageSensor';
 import { buildSensorContext, getLastNudgeMinutes } from '../src/tasks/backgroundNudge';
 import { evaluateNudgeEligibility } from '../src/ai/nudgeEngine';
 import { isExtendedCooldown } from '../src/ai/suppressionManager';
@@ -191,6 +191,16 @@ export default function HomeScreen() {
   const appLabel = (id: string): string =>
     id === 'pdf_reader' ? 'PDF' : id === 'ide' ? 'IDE' : 'Word';
 
+  const handleStartWorkSession = (bundleId: string) => {
+    setCurrentApp(bundleId);
+    loadData();
+  };
+
+  const handleEndWorkSession = () => {
+    setCurrentApp('none');
+    loadData();
+  };
+
   // ─── Calendar helpers ───
 
   const todayEvents = allEvents
@@ -352,6 +362,50 @@ export default function HomeScreen() {
             active={micActive}
             label={`Microphone · ${micActive ? 'listening' : 'off'}`}
           />
+        </View>
+
+        {/* ── Work session log ── */}
+        <View style={s.workSessionCard}>
+          {appId === 'none' ? (
+            <>
+              <Text style={s.workSessionLabel}>Log work session</Text>
+              <View style={s.workSessionBtnRow}>
+                <TouchableOpacity
+                  style={s.workSessionBtn}
+                  onPress={() => handleStartWorkSession('com.adobe.reader')}
+                >
+                  <Text style={s.workSessionBtnText}>PDF</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={s.workSessionBtn}
+                  onPress={() => handleStartWorkSession('com.jetbrains.rider')}
+                >
+                  <Text style={s.workSessionBtnText}>IDE</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={s.workSessionBtn}
+                  onPress={() => handleStartWorkSession('com.microsoft.Word')}
+                >
+                  <Text style={s.workSessionBtnText}>Writing</Text>
+                </TouchableOpacity>
+              </View>
+            </>
+          ) : (
+            <View style={s.workSessionActive}>
+              <View>
+                <Text style={s.workSessionActiveLabel}>Work session active</Text>
+                <Text style={s.workSessionActiveDetail}>
+                  {appLabel(appId)} · {formatAppDuration(appOpenMin)}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={s.workSessionEndBtn}
+                onPress={handleEndWorkSession}
+              >
+                <Text style={s.workSessionEndText}>End</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
 
         <View style={s.divider} />
@@ -1143,6 +1197,65 @@ const s = StyleSheet.create({
   bannerText: { fontSize: Font.sm, lineHeight: 16 },
   bannerTextOpen: { color: Colors.amberDark },
   bannerTextSuppressed: { color: Colors.grey },
+
+  // Work session card
+  workSessionCard: {
+    marginTop: Spacing.sm,
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.md,
+    padding: Spacing.sm,
+    borderWidth: 0.5,
+    borderColor: Colors.border,
+  },
+  workSessionLabel: {
+    fontSize: Font.sm,
+    color: Colors.textMuted,
+    marginBottom: Spacing.xs,
+  },
+  workSessionBtnRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  workSessionBtn: {
+    flex: 1,
+    borderRadius: Radius.sm,
+    paddingVertical: 7,
+    alignItems: 'center',
+    backgroundColor: Colors.background,
+    borderWidth: 0.5,
+    borderColor: Colors.border,
+  },
+  workSessionBtnText: {
+    fontSize: Font.sm,
+    fontWeight: '500' as const,
+    color: Colors.textDark,
+  },
+  workSessionActive: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  workSessionActiveLabel: {
+    fontSize: Font.sm,
+    fontWeight: '500' as const,
+    color: Colors.tealDark,
+  },
+  workSessionActiveDetail: {
+    fontSize: Font.sm,
+    color: Colors.textMuted,
+    marginTop: 1,
+  },
+  workSessionEndBtn: {
+    backgroundColor: Colors.greyLight,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  workSessionEndText: {
+    fontSize: Font.sm,
+    fontWeight: '500' as const,
+    color: Colors.grey,
+  },
 
   // Navigation buttons
   navRow: { flexDirection: 'row', gap: 8 },

@@ -6,6 +6,12 @@ const HOURS_IN_DAY = 24;
 
 type HabitSeries = Record<HabitId, number[]>;
 
+function clampUnit(value: number): number {
+  if (value < 0) return 0;
+  if (value > 1) return 1;
+  return value;
+}
+
 function toOutcomeScore(event: NudgeEvent): number {
   if (event.outcome === 'completed') return 1;
   if (event.outcome === 'stopped_early') return 0.5;
@@ -15,7 +21,7 @@ function toOutcomeScore(event: NudgeEvent): number {
 function buildHourlySeries(
   habitIds: HabitId[],
   events: NudgeEvent[]
-): { series: HabitSeries; totalEvents: number } {
+): { series: HabitSeries; supports: HabitSeries; totalEvents: number } {
   const sums: HabitSeries = Object.fromEntries(
     habitIds.map((habitId) => [habitId, new Array(HOURS_IN_DAY).fill(0)])
   ) as HabitSeries;
@@ -73,7 +79,7 @@ function buildHourlySeries(
     series[habitId] = smoothed;
   }
 
-  return { series, totalEvents };
+  return { series, supports: weights, totalEvents };
 }
 
 function euclideanDistance(a: number[], b: number[]): number {
@@ -166,7 +172,7 @@ function computeContextOutcome(
   location: LocationId | 'other',
   eventStress: StressLevel | 'none',
   events: NudgeEvent[]
-): number {
+): { score: number; support: number } {
   let weightedSum = 0;
   let weightedCount = 0;
 
@@ -186,8 +192,8 @@ function computeContextOutcome(
     weightedCount += recencyWeight;
   }
 
-  if (weightedCount === 0) return 0.5;
-  return weightedSum / weightedCount;
+  if (weightedCount === 0) return { score: 0.5, support: 0 };
+  return { score: weightedSum / weightedCount, support: weightedCount };
 }
 
 export async function rankHabitsByTimeSeriesClustering(
@@ -199,7 +205,7 @@ export async function rankHabitsByTimeSeriesClustering(
   if (habitIds.length === 0) return [];
 
   const allEvents = await getNudgeLog();
-  const { series, totalEvents } = buildHourlySeries(habitIds, allEvents);
+  const { series, supports, totalEvents } = buildHourlySeries(habitIds, allEvents);
   const currentHour = now.getHours();
 
   // Cold start: preserve fair priors before enough data accumulates.
@@ -216,14 +222,23 @@ export async function rankHabitsByTimeSeriesClustering(
 
     const hourlyScore = habitSeries[currentHour];
     const clusterScore = centroid[currentHour];
-    const contextScore = computeContextOutcome(
+    const hourlySupport = clampUnit(
+      supports[habitId][currentHour] / CLUSTERING_CONFIG.hourlySupportTarget
+    );
+    const temporalScore =
+      clusterScore + (hourlyScore - clusterScore) * hourlySupport;
+
+    const context = computeContextOutcome(
       habitId,
       location,
       eventStress,
       allEvents
     );
-
-    const score = hourlyScore * 0.5 + clusterScore * 0.25 + contextScore * 0.25;
+    const contextSupport = clampUnit(
+      context.support / CLUSTERING_CONFIG.contextSupportTarget
+    );
+    const score =
+      temporalScore + (context.score - temporalScore) * contextSupport;
 
     return { habitId, score };
   });
