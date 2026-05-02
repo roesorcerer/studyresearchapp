@@ -1,7 +1,21 @@
+import { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { Colors } from '../src/constants/theme';
+import {
+  setupNotifications,
+  requestNotificationPermissions,
+} from '../src/tasks/backgroundNudge';
 
 export default function RootLayout() {
+  useEffect(() => {
+    // Register the foreground notification handler and prompt for permission.
+    // Both are no-ops in Expo Go (where expo-notifications can't deliver in SDK 53+).
+    (async () => {
+      await setupNotifications();
+      await requestNotificationPermissions();
+    })();
+  }, []);
+
   return (
     <Stack
       screenOptions={{

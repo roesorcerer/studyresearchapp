@@ -20,7 +20,11 @@ import { getNextEventInfo } from '../src/sensors/calendarSensor';
 import { getCurrentLocation } from '../src/sensors/locationSensor';
 import { getStationaryMinutes } from '../src/sensors/motionSensor';
 import { getCurrentAppId, getAppOpenMinutes, setCurrentApp } from '../src/sensors/appUsageSensor';
-import { buildSensorContext, getLastNudgeMinutes } from '../src/tasks/backgroundNudge';
+import {
+  buildSensorContext,
+  getLastNudgeMinutes,
+  startBackgroundTriggers,
+} from '../src/tasks/backgroundNudge';
 import { evaluateNudgeEligibility } from '../src/ai/nudgeEngine';
 import { isExtendedCooldown } from '../src/ai/suppressionManager';
 import { GEOFENCES } from '../src/constants/geofences';
@@ -152,6 +156,14 @@ export default function HomeScreen() {
       return () => clearInterval(interval);
     }, [loadData]),
   );
+
+  // Start background triggers once when the home screen first mounts.
+  // Safe to call repeatedly — internally guards against duplicate registration.
+  useEffect(() => {
+    startBackgroundTriggers().catch((err) =>
+      console.warn('[CMHT] startBackgroundTriggers failed:', err),
+    );
+  }, []);
 
   // Fit map to show user + all geofences whenever coordinates update
   useEffect(() => {

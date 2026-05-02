@@ -25,6 +25,7 @@
       }
     },
     "android": {
+      "package": "com.cmht.research",
       "adaptiveIcon": {
         "backgroundColor": "#F8F7F3",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

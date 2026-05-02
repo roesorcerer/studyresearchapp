@@ -8,6 +8,7 @@ import {
   SafeAreaView,
 } from 'react-native';
 import { router } from 'expo-router';
+import Constants from 'expo-constants';
 import { Colors, Spacing, Radius, Font } from '../src/constants/theme';
 import { getSettings } from '../src/storage/settingsStore';
 import { logNudgeEvent } from '../src/storage/logStore';
@@ -17,12 +18,18 @@ import { buildWhyNowText } from '../src/ai/nudgeEngine';
 import { buildSensorContext } from '../src/tasks/backgroundNudge';
 import { getHabitById } from '../src/constants/habits';
 import { HabitId, SensorContext } from '../src/types';
+import { generateNudgeMessage, getGeminiApiKey, NudgeMessage } from '../src/ai/geminiMessageGenerator';
+import { requestNotificationPermissions } from '../src/tasks/backgroundNudge';
+
+// expo-notifications can't deliver in Expo Go on SDK 53+, so lazy-load and gate.
+const isExpoGo = Constants.executionEnvironment === 'storeClient';
 
 export default function NudgeCardScreen() {
   const [primaryHabit, setPrimaryHabit] = useState<HabitId | null>(null);
   const [alternatives, setAlternatives] = useState<HabitId[]>([]);
   const [context, setContext] = useState<SensorContext | null>(null);
   const [whyNow, setWhyNow] = useState('');
+  const [aiMessage, setAiMessage] = useState<NudgeMessage | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -46,8 +53,50 @@ export default function NudgeCardScreen() {
     if (ranking) {
       setPrimaryHabit(ranking.primary);
       setAlternatives(ranking.alternatives);
+
+      // Generate AI-tailored notification preview (same logic as real nudge)
+      const msg = await generateNudgeMessage(ranking.primary, ctx, getGeminiApiKey());
+      setAiMessage(msg);
+
+      // Fire a real system notification so the user can verify delivery end-to-end.
+      // Skipped in Expo Go where expo-notifications can't deliver on SDK 53+.
+      await fireRealNotification(msg, ranking.primary, ranking.alternatives);
     }
     setLoading(false);
+  };
+
+  const fireRealNotification = async (
+    msg: NudgeMessage,
+    habitId: HabitId,
+    alts: HabitId[],
+  ) => {
+    if (isExpoGo) {
+      console.log('[CMHT] Skipping real notification — running in Expo Go');
+      return;
+    }
+    try {
+      const granted = await requestNotificationPermissions();
+      if (!granted) {
+        console.warn('[CMHT] Notification permission not granted — preview only');
+        return;
+      }
+      const Notifications = await import('expo-notifications');
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: msg.title,
+          body: msg.body,
+          data: {
+            habitId,
+            alternatives: alts,
+            _cmht_test: true,
+          },
+          sound: false,
+        },
+        trigger: null, // immediate
+      });
+    } catch (err) {
+      console.warn('[CMHT] Failed to fire test notification:', err);
+    }
   };
 
   const handleStart = async (habitId: HabitId) => {
@@ -132,6 +181,15 @@ export default function NudgeCardScreen() {
     <SafeAreaView style={styles.safe}>
       <ScrollView style={styles.container} contentContainerStyle={styles.content}>
         <Text style={styles.title}>Time for a reset</Text>
+
+        {/* AI notification preview */}
+        {aiMessage && (
+          <View style={styles.aiPreviewCard}>
+            <Text style={styles.aiPreviewLabel}>📲 Notification preview (Gemini)</Text>
+            <Text style={styles.aiPreviewTitle}>{aiMessage.title}</Text>
+            <Text style={styles.aiPreviewBody}>{aiMessage.body}</Text>
+          </View>
+        )}
 
         {/* Main nudge card */}
         <View style={styles.nudgeCard}>
@@ -276,4 +334,30 @@ const styles = StyleSheet.create({
   },
   altChipText: { fontSize: Font.sm, color: Colors.grey, fontWeight: '500' },
   safetyNote: { fontSize: 11, color: '#E24B4A' },
+  aiPreviewCard: {
+    backgroundColor: '#EEF4FF',
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+    borderLeftWidth: 3,
+    borderLeftColor: '#5B8CF8',
+  },
+  aiPreviewLabel: {
+    fontSize: Font.xs,
+    color: '#5B8CF8',
+    fontWeight: '600',
+    marginBottom: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  aiPreviewTitle: {
+    fontSize: Font.base,
+    fontWeight: '700',
+    color: Colors.text,
+    marginBottom: 2,
+  },
+  aiPreviewBody: {
+    fontSize: Font.sm,
+    color: Colors.textMuted,
+  },
 });

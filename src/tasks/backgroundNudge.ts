@@ -16,6 +16,7 @@ import {
 import { getNextEventInfo } from '../sensors/calendarSensor';
 import { getSettings } from '../storage/settingsStore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { generateNudgeMessage, getGeminiApiKey } from '../ai/geminiMessageGenerator';
 
 // ─── Task Names ───
 
@@ -118,10 +119,19 @@ async function runNudgeEvaluation(source: string): Promise<void> {
     // Fire the nudge notification
     if (!isExpoGo()) {
       const Notifications = await getNotifications();
+
+      // Generate an AI-tailored message; falls back to static text on any error.
+      const geminiApiKey = getGeminiApiKey();
+      const message = await generateNudgeMessage(
+        ranking.primary,
+        context,
+        geminiApiKey
+      );
+
       await Notifications.scheduleNotificationAsync({
         content: {
-          title: 'Time for a reset',
-          body: `Try ${ranking.primary.replace(/_/g, ' ')} — tap to start`,
+          title: message.title,
+          body: message.body,
           data: {
             habitId: ranking.primary,
             alternatives: ranking.alternatives,
